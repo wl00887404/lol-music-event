@@ -44,7 +44,7 @@ function ConfirmDialog(props: Props) {
           <DialogTitle className="text-[#fff9e5] text-[20px] !leading[1.2] font-[900]">
             {title}
           </DialogTitle>
-          <DialogDescription className="text-[#fff9e5] text-[14px] !leading[1.2] font-[500]">
+          <DialogDescription className="text-[#fff9e5] text-[14px] !leading[1.2] font-[500] tracking-[10%]">
             {description}
           </DialogDescription>
         </DialogHeader>

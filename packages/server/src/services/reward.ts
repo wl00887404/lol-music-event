@@ -61,7 +61,7 @@ const BLOCKED_RIOT_ID_PREFIXES = ["toilaia", "1A2b3M4n", "xweuot23"];
 
 const { END_DATE = "2026-12-1T00:00:00+08:00" } = process.env;
 const FREE_DRAW_END_DATE = new Date(END_DATE);
-const CLAIM_END_TIME = addDays(END_DATE, 1);
+const CLAIM_END_TIME = addDays(END_DATE, 2);
 
 // 臨時活動規則（寫死）：已兌換過 EXTRA_BLOCKED_BY 任一項，就不能兌換 EXTRA_KEY。
 // 刻意只擋單向：兌換 extra 之後才抽中 free-idol-card 的玩家不處理。活動結束後整段移除。
