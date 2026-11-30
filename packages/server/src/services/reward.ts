@@ -112,7 +112,7 @@ export const freeRewardSettings = [
   {
     from: "paid-box",
     to: "free-box",
-    dailyLimit: 1000,
+    dailyLimit: Infinity,
     weekdayChance: 15_000_000,
     weekendChance: 15_000_000,
     limit: Infinity,
@@ -120,7 +120,7 @@ export const freeRewardSettings = [
   {
     from: "paid-ball",
     to: "free-ball",
-    dailyLimit: 1000,
+    dailyLimit: Infinity,
     weekdayChance: 15_000_000,
     weekendChance: 15_000_000,
     limit: Infinity,
@@ -152,7 +152,7 @@ export const freeRewardSettings = [
   {
     from: "paid-idol-card",
     to: "free-idol-card",
-    dailyLimit: 1,
+    dailyLimit: Infinity,
     weekdayChance: 8_571,
     weekendChance: 0,
     limit: Infinity,
