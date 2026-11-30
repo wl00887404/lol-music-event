@@ -59,6 +59,10 @@ const NoPrizeCode = {
 const NO_PRIZE_CODES: string[] = Object.values(NoPrizeCode);
 const BLOCKED_RIOT_ID_PREFIXES = ["toilaia", "1A2b3M4n", "xweuot23"];
 
+const { END_DATE = "2026-12-1T00:00:00+08:00" } = process.env;
+const FREE_DRAW_END_DATE = new Date(END_DATE);
+const CLAIM_END_TIME = addDays(END_DATE, 1);
+
 // 臨時活動規則（寫死）：已兌換過 EXTRA_BLOCKED_BY 任一項，就不能兌換 EXTRA_KEY。
 // 刻意只擋單向：兌換 extra 之後才抽中 free-idol-card 的玩家不處理。活動結束後整段移除。
 const EXTRA_KEY = "paid-idol-card-extra";
@@ -215,7 +219,16 @@ export const claimRewardInTx = async (
   targetReward: RewardSetting,
 ): Promise<ClaimedReward> => {
   const { start, end } = getTodayRange();
+
   const now = Date.now();
+
+  if (CLAIM_END_TIME.getTime() <= now) {
+    throw new ApiError(403, {
+      code: "CLAIM_EVENT_HAS_END",
+      message: "活動已結束",
+    });
+  }
+
   if (targetReward.key === FLASH_REWARD.KEY) {
     if (now < FLASH_REWARD.CLAIM_BEGIN_TIME) {
       throw new ApiError(403, {
@@ -436,6 +449,14 @@ const claimFreeReward = async (
   pickReward?: RewardSetting | null,
 ): Promise<FreeRewardResult> => {
   const userId = user.id;
+  const now = Date.now();
+
+  if (FREE_DRAW_END_DATE.getTime() <= now) {
+    throw new ApiError(403, {
+      code: "FREE_DRAW_EVENT_HAS_END",
+      message: "活動已結束",
+    });
+  }
 
   return db.transaction(async (tx) => {
     // 1. 扣一次抽獎次數：單語句原子操作，WHERE 保證不會扣成負數

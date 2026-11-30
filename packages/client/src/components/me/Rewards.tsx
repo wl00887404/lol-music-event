@@ -14,7 +14,7 @@ import { useState } from "react";
 import useMyBalance from "@/hooks/useMyBalance";
 import { useViewport } from "../viewportStore";
 import { bgImgUri, imgUri } from "@/libs/uris";
-import { FLASH_REWARD } from "@/const";
+import { ClAIM_END_TIME, FLASH_REWARD } from "@/const";
 import useNow from "@/hooks/useNow";
 
 function Header(props: { titleColor: string }) {
@@ -83,6 +83,10 @@ function RewardItem(props: { reward: Reward; balance: number }) {
           {reward.isMerch ? getClaimedMerchButtonText(reward) : "前往兌換"}
         </span>
       );
+    }
+
+    if (ClAIM_END_TIME <= now) {
+      return <span className={textClassName}>活動已結束</span>;
     }
 
     if (isFlashReward && FLASH_REWARD.CLAIM_END_TIME <= now) {

@@ -13,7 +13,7 @@ import useMyBalance from "@/hooks/useMyBalance";
 import useRewards from "@/hooks/useRewards";
 import toast from "@/components/toast";
 import { authClient } from "@/libs/auth-client";
-import { FLASH_REWARD } from "@/const";
+import { ClAIM_END_TIME, FLASH_REWARD } from "@/const";
 import useNow from "@/hooks/useNow";
 
 const LOTTERY_TICKET_KEY = "lottery-ticket";
@@ -197,6 +197,10 @@ function ClaimDialog(props: Props) {
       }
 
       return <Code reward={reward} />;
+    }
+
+    if (ClAIM_END_TIME <= now) {
+      return <OkButton {...okButtonProps}>活動已結束</OkButton>;
     }
 
     if (isFlashReward && FLASH_REWARD.CLAIM_END_TIME <= now) {
