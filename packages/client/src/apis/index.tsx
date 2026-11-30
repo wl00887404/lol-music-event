@@ -319,6 +319,28 @@ export const claimReward = async (key: string, price: number) => {
   return unknownError;
 };
 
+type AllInLotteryTicketData = {
+  reward: Reward;
+};
+
+export const allInLotteryTicket = async (price: number) => {
+  try {
+    const response = await instance.post<AllInLotteryTicketData>(
+      "/api/rewards/all-in-lottery-ticket",
+      { price },
+    );
+
+    const { data } = response;
+    return data;
+  } catch (err) {
+    if (axios.isAxiosError<ErrorResponse>(err)) {
+      return { error: err.response?.data } as ApiError;
+    }
+  }
+
+  return unknownError;
+};
+
 type LuckyDrawData = {
   reward: Reward | null;
 };

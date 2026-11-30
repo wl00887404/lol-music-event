@@ -26,7 +26,7 @@ import { add } from "date-fns";
 // FIXME: 預設日期要修改
 const {
   START_DATE = "2026-10-21T12:00:00+08:00",
-  END_DATE = "2026-12-1T00:00:00+08:00",
+  END_DATE = "2026-12-01T00:00:00+08:00",
 } = process.env;
 
 export type fetchUserInfoData = {
@@ -100,11 +100,11 @@ async function fetchMatchList(puuid: Puuid, startTime?: Date) {
       searchParams.append("queue", "2400");
       searchParams.append("count", COUNT.toString());
 
-      // const endTime = new Date(END_DATE);
-      // searchParams.append(
-      //   "endTime",
-      //   String(Math.floor(endTime.getTime() / 1000)),
-      // );
+      const endTime = new Date(END_DATE);
+      searchParams.append(
+        "endTime",
+        String(Math.floor(endTime.getTime() / 1000)),
+      );
 
       if (startTime) {
         const startTimeString = String(Math.floor(startTime.getTime() / 1000));

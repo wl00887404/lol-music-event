@@ -59,7 +59,7 @@ const NoPrizeCode = {
 const NO_PRIZE_CODES: string[] = Object.values(NoPrizeCode);
 const BLOCKED_RIOT_ID_PREFIXES = ["toilaia", "1A2b3M4n", "xweuot23"];
 
-const { END_DATE = "2026-12-1T00:00:00+08:00" } = process.env;
+const { END_DATE = "2026-12-01T00:00:00+08:00" } = process.env;
 const FREE_DRAW_END_DATE = new Date(END_DATE);
 const CLAIM_END_TIME = addDays(END_DATE, 2);
 
@@ -82,6 +82,32 @@ export function getTodayRange(now: Date = new Date()) {
   const end = addDays(start, 1, { in: TAIPEI });
   return { start: new Date(start.getTime()), end: new Date(end.getTime()) };
 }
+
+const assertClaimWindow = (reward: RewardSetting) => {
+  const now = Date.now();
+
+  if (CLAIM_END_TIME.getTime() <= now) {
+    throw new ApiError(403, {
+      code: "CLAIM_EVENT_HAS_END",
+      message: "活動已結束",
+    });
+  }
+
+  if (reward.key === FLASH_REWARD.KEY) {
+    if (now < FLASH_REWARD.CLAIM_BEGIN_TIME) {
+      throw new ApiError(403, {
+        code: "FLASH_REWARD_NOT_BEGIN",
+        message: "尚未開放",
+      });
+    }
+    if (FLASH_REWARD.CLAIM_END_TIME <= now) {
+      throw new ApiError(403, {
+        code: "FLASH_REWARD_HAS_END",
+        message: "活動已結束",
+      });
+    }
+  }
+};
 
 export const mkPaidRs = (
   o: Omit<RewardSetting, "dailyLimit" | "weekdayChance" | "weekendChance">,
@@ -220,29 +246,7 @@ export const claimRewardInTx = async (
 ): Promise<ClaimedReward> => {
   const { start, end } = getTodayRange();
 
-  const now = Date.now();
-
-  if (CLAIM_END_TIME.getTime() <= now) {
-    throw new ApiError(403, {
-      code: "CLAIM_EVENT_HAS_END",
-      message: "活動已結束",
-    });
-  }
-
-  if (targetReward.key === FLASH_REWARD.KEY) {
-    if (now < FLASH_REWARD.CLAIM_BEGIN_TIME) {
-      throw new ApiError(403, {
-        code: "FLASH_REWARD_NOT_BEGIN",
-        message: "尚未開放",
-      });
-    }
-    if (FLASH_REWARD.CLAIM_END_TIME <= now) {
-      throw new ApiError(403, {
-        code: "FLASH_REWARD_HAS_END",
-        message: "活動已結束",
-      });
-    }
-  }
+  assertClaimWindow(targetReward);
 
   // 1. 鎖住該玩家：同一玩家的請求序列化（保護「點數」與「個人上限」）
   const me = await tx
@@ -606,6 +610,147 @@ const getMyRewards = async (userId: string, type: "free" | "paid" | "all") => {
   return results;
 };
 
+const claimAllIn = async (
+  userId: string,
+  targetKey: string,
+  targetPrice: number,
+) => {
+  const reward = paidRewardSettings.find((rs) => rs.key === targetKey);
+
+  if (!reward) {
+    throw new ApiError(404, {
+      code: "REWARD_NOT_FOUND",
+      message: "查無此獎勵",
+    });
+  }
+
+  if (reward.price !== targetPrice) {
+    throw new ApiError(400, {
+      code: "PRICE_NOT_MATCH",
+      message: "獎勵價格不符，請重新整理畫面",
+    });
+  }
+
+  return db.transaction(async (tx) => {
+    if (
+      !reward.unlimitedSupply ||
+      !Number.isFinite(reward.price) ||
+      reward.price <= 0
+    ) {
+      throw new ApiError(500, {
+        code: "INVALID_REWARD_SETTING",
+        message: "獎勵設定不支援 all in",
+      });
+    }
+
+    assertClaimWindow(reward);
+
+    // 1. 鎖玩家（與 claimRewardInTx 相同的鎖順序：user -> reward）
+    const me = await tx
+      .select({ score: userTable.score })
+      .from(userTable)
+      .where(eq(userTable.id, userId))
+      .for("update")
+      .then(head);
+
+    if (!me) {
+      throw new ApiError(404, {
+        code: "USER_NOT_FOUND",
+        message: "查無此使用者",
+      });
+    }
+
+    // 2. 每日上限（若有）：鎖獎勵後算剩餘額度
+    let cap = Infinity;
+
+    if (Number.isFinite(reward.dailyLimit)) {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${"claim-reward:" + reward.key}))`,
+      );
+
+      const { start, end } = getTodayRange();
+      const { count: todayCount } = await tx
+        .select({ count: count() })
+        .from(rewardTable)
+        .where(
+          and(
+            eq(rewardTable.key, reward.key),
+            gte(rewardTable.claimedAt, start),
+            lt(rewardTable.claimedAt, end),
+          ),
+        )
+        .then((rows) => rows[0]);
+
+      const remainingToday = reward.dailyLimit - todayCount;
+      if (remainingToday <= 0) {
+        throw new ApiError(403, {
+          code: NoPrizeCode.reachDailyLimit,
+          message: "兌換數量已達當日上限",
+        });
+      }
+      cap = Math.min(cap, remainingToday);
+    }
+
+    // 3. 個人狀態（只讀一次）
+    const myRewards = await tx
+      .select({ key: rewardTable.key, price: rewardTable.price })
+      .from(rewardTable)
+      .where(eq(rewardTable.claimerId, userId));
+
+    const spent = myRewards.reduce((a, r) => a + (r.price || 0), 0);
+    const claimedCount = myRewards.filter((r) => r.key === reward.key).length;
+
+    if (Number.isFinite(reward.limit)) {
+      const remainingUser = reward.limit - claimedCount;
+      if (remainingUser <= 0) {
+        throw new ApiError(403, {
+          code: NoPrizeCode.reachUserLimit,
+          message: "兌換數量已達使用者上限",
+        });
+      }
+      cap = Math.min(cap, remainingUser);
+    }
+
+    if (!isEligible(reward.key, myRewards)) {
+      throw new ApiError(403, {
+        code: NoPrizeCode.notEligible,
+        message: "不符合兌換資格",
+      });
+    }
+
+    // 4. 可買張數 = min(買得起, 各種上限)
+    const affordable = Math.floor(((me.score || 0) - spent) / reward.price);
+    if (affordable <= 0) {
+      throw new ApiError(403, {
+        code: "SCORE_NOT_ENOUGH",
+        message: "點數不足",
+      });
+    }
+
+    const n = Math.min(affordable, cap);
+    const claimedAt = new Date();
+
+    const rows = Array.from({ length: n }, () => {
+      const id = crypto.randomUUID();
+      return {
+        id,
+        key: reward.key,
+        code: `${reward.key}-${id}`,
+        claimerId: userId,
+        claimedAt,
+        price: reward.price,
+      };
+    });
+
+    // Postgres 單一 statement 上限 65535 個參數，分批 insert
+    for (let i = 0; i < rows.length; i += 1000) {
+      await tx.insert(rewardTable).values(rows.slice(i, i + 1000));
+    }
+
+    return { count: n, spent: n * reward.price, claimedAt };
+  });
+};
+
 export const rewardService = {
   claimPaidReward,
   claimFreeReward,
@@ -650,4 +795,5 @@ export const rewardService = {
   paidRewardSettings,
   getMyRewards,
   isEligible,
+  claimAllIn,
 };

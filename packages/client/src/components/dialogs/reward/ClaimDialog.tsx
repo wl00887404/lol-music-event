@@ -2,7 +2,12 @@ import { cn } from "@/libs/utils";
 import Dialog, { type BaseDialogProps } from "../shared/Dialog";
 import OkButton from "../shared/OkButton";
 import { getClaimedMerchButtonText, getIconSrc, getTitleSrc } from "./helper";
-import { claimReward, getMyLotteryTicketCount, type Reward } from "@/apis";
+import {
+  allInLotteryTicket,
+  claimReward,
+  getMyLotteryTicketCount,
+  type Reward,
+} from "@/apis";
 
 import RiotCode from "./RiotCode";
 import MyCardCode from "./MyCardCode";
@@ -136,6 +141,80 @@ function ClaimButton(props: {
   );
 }
 
+function AllInButton(props: {
+  reward: Reward;
+  setClaimedReward: (claimed: Reward) => void;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const { reward, onOpenChange, setClaimedReward } = props;
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const { data: balanceData, refetch: refetchBalance } = useMyBalance();
+  const { refetch: refetchRewards } = useRewards();
+
+  const balance = balanceData?.balance || 0;
+
+  const { mutate, isPending } = useMutation({
+    mutationFn: async () => {
+      return allInLotteryTicket(reward.price);
+    },
+    onSuccess: (res) => {
+      if ("error" in res) return;
+      setClaimedReward(res.reward);
+      refetchRewards();
+      refetchBalance();
+      setConfirmOpen(false);
+      getMyLotteryTicketCount().then((data) => {
+        toast.success(`兌換成功！你擁有 ${data.count} 張抽獎券！`);
+      });
+    },
+  });
+
+  const totalCount = Math.floor(balance / reward.price);
+  const totalPrice = reward.price * totalCount;
+  const nextBalance = balance % reward.price;
+
+  const closeDialog = () => {
+    if (onOpenChange) onOpenChange(false);
+  };
+
+  const renderButton = () => {
+    if (balance < reward.price) {
+      return <OkButton onClick={closeDialog}>持有點數不足</OkButton>;
+    }
+
+    return <OkButton onClick={() => setConfirmOpen(true)}>ALL IN!</OkButton>;
+  };
+
+  return (
+    <>
+      <ConfirmDialog
+        title="ALL IN 抽獎券"
+        description={
+          <>
+            即將消耗 <span className="text-[#FFA836]">{totalPrice} 點</span>
+            ，兌換 <span className="text-[#FFA836]">{totalCount} 張抽獎券</span>
+            ，剩餘 <span className="text-[#FFA836]">{nextBalance} 點</span>
+            <br />
+            兌換後無法退回，請慎考慮
+          </>
+        }
+        confirmText="ALL IN!"
+        onConfirm={() => {
+          mutate();
+        }}
+        cancelText="取消"
+        onCancel={() => {
+          setConfirmOpen(false);
+        }}
+        open={confirmOpen}
+        confirmButtonLoading={isPending}
+      />
+      {renderButton()}
+    </>
+  );
+}
+
 function ClaimDialog(props: Props) {
   const { onOpenChange, ...otherProps } = props;
   const [claimedReward, setClaimedReward] = useState<Reward | null>(null);
@@ -213,6 +292,16 @@ function ClaimDialog(props: Props) {
 
     if (!reward.eligible) {
       return <OkButton {...okButtonProps}>不符合資格</OkButton>;
+    }
+
+    if (reward.key === "lottery-ticket") {
+      return (
+        <AllInButton
+          reward={reward}
+          onOpenChange={onOpenChange}
+          setClaimedReward={setClaimedReward}
+        />
+      );
     }
 
     // 尚未進行兌換，顯示兌換按鈕
