@@ -22,6 +22,7 @@ import axios from "axios";
 import { RSO_USER_INFO_URL } from "../const.ts";
 import { type Puuid, type MatchDetail } from "../types.ts";
 import { add } from "date-fns";
+import { ApiError } from "../middlewares/errorHandler.ts";
 
 // FIXME: 預設日期要修改
 const {
@@ -407,8 +408,8 @@ async function syncUserData(user: InferSelectModel<typeof userTable>) {
 
   lockTimestampMap.set(user.id, Date.now());
 
-  await syncPlayerMatchHistory(user);
-  await soloMissionService.evaluate(user);
+  // await syncPlayerMatchHistory(user);
+  // await soloMissionService.evaluate(user);
 
   const image = await getUserProfile(user.puuid);
 
