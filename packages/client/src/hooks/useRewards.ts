@@ -1,13 +1,11 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRewards } from "@/apis";
-import { useSyncStore } from "@/components/me/syncStore";
 import { authClient } from "@/libs/auth-client";
 
 function useRewards() {
-  const { syncTimestamp } = useSyncStore();
   const { data: session } = authClient.useSession();
   const { data, isPending, refetch } = useQuery({
-    queryKey: ["me", "rewards", "paid", syncTimestamp],
+    queryKey: ["me", "rewards", "paid"],
     queryFn: () => {
       return getRewards("paid");
     },
