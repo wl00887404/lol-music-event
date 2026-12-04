@@ -33,12 +33,6 @@ function Guidelines() {
     window.location.href = window.location.pathname + "#" + nextTab;
   };
 
-  useEffect(() => {
-    if (!window.location.hash) return;
-    window.location.href =
-      window.location.pathname + "#" + window.location.hash.replace(/#/g, "");
-  }, []);
-
   const url = "/docs/guidelines.html";
   const { data } = useQuery({
     queryKey: ["doc", url],
@@ -50,6 +44,12 @@ function Guidelines() {
     },
     staleTime: Infinity,
   });
+
+  useEffect(() => {
+    if (!window.location.hash) return;
+    window.location.href =
+      window.location.pathname + "#" + window.location.hash.replace(/#/g, "");
+  }, [data]);
 
   const content = !data ? (
     <Loading />
